@@ -1,0 +1,989 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DERMA-p · 调试助手</title>
+    <style>
+        :root {
+            --bg-color: #1e1e1e;
+            --panel-bg: #252526;
+            --text-color: #e0e0e0;
+            --accent-color: #3794ff;
+            --border-color: #454545;
+            --rx-color: #4ec9b0;
+            --tx-color: #ce9178;
+            --sys-color: #c586c0;
+            --sync-color: #b5cea8;
+            --err-color: #f44336;
+            --learn-color: #dcdcaa;
+            --session-color: #569cd6;
+        }
+        body {
+            font-family: 'Consolas', 'Microsoft YaHei', sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0; padding: 20px;
+            display: flex; flex-direction: column; height: 95vh;
+        }
+        header {
+            display: flex; justify-content: space-between; align-items: center;
+            padding-bottom: 15px; border-bottom: 1px solid var(--border-color); margin-bottom: 15px;
+        }
+        h1 { margin: 0; font-size: 1.2rem; }
+        .status { font-size: 0.95rem; margin-left: 10px; font-weight: bold; }
+        .status.connected { color: #4caf50; }
+        .status.disconnected { color: #f44336; }
+        button {
+            background-color: #333; border: 1px solid var(--border-color); color: var(--text-color);
+            padding: 5px 12px; cursor: pointer; border-radius: 4px; transition: all 0.2s;
+            margin-right: 5px; margin-bottom: 5px; font-size: 0.85rem;
+        }
+        button:hover { background-color: #444; border-color: #666; }
+        button:active { background-color: #222; }
+        button.primary { background-color: var(--accent-color); color: white; border: none; }
+        button.primary:hover { background-color: #2b74c7; }
+        button:disabled { opacity: 0.5; cursor: not-allowed; }
+        .container { display: flex; flex: 1; gap: 15px; overflow: hidden; }
+        .controls {
+            flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 12px;
+            padding-right: 5px; min-width: 520px;
+        }
+        .card {
+            background-color: var(--panel-bg); border: 1px solid var(--border-color);
+            border-radius: 6px; padding: 12px;
+        }
+        .card-title {
+            font-weight: bold; margin-bottom: 10px; color: var(--accent-color);
+            border-bottom: 1px solid #383838; padding-bottom: 6px;
+            display: flex; justify-content: space-between; align-items: center;
+        }
+        .card-title.sys { color: var(--sys-color); border-color: var(--sys-color); }
+        .card-title.learn { color: var(--learn-color); border-color: var(--learn-color); }
+        .card-title.session { color: var(--session-color); border-color: var(--session-color); }
+        .row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
+        label { font-size: 0.85rem; color: #aaa; min-width: 45px; }
+        input[type="number"], input[type="text"], select {
+            background: #111; border: 1px solid #555; color: white;
+            padding: 4px 8px; border-radius: 3px; font-family: 'Consolas', monospace; transition: border-color 0.3s;
+        }
+        input[type="number"] { width: 50px; }
+        input[type="text"] { width: 140px; }
+        input:focus { border-color: var(--accent-color); outline: none; }
+        @keyframes flash-green { 0% { border-color: #4caf50; box-shadow: 0 0 8px #4caf50; } 100% { border-color: #555; box-shadow: none; } }
+        .synced { animation: flash-green 0.8s ease-out; }
+        input[type="color"] { -webkit-appearance: none; border: none; width: 28px; height: 28px; padding: 0; background: none; cursor: pointer; vertical-align: middle; }
+        .hex-preview-box { position: relative; margin-top: 5px; }
+        input.hex-preview { width: 100%; color: #4ec9b0; border: 1px dashed #444; background: #1a1a1a; font-size: 0.8rem; box-sizing: border-box; text-align: center; }
+        .right-panel { flex: 1.3; display: flex; flex-direction: column; gap: 0; min-width: 400px; overflow: hidden; }
+        .split-top { flex: 1; display: flex; gap: 0; min-height: 0; overflow: hidden; }
+        .logs {
+            flex: 1; display: flex; flex-direction: column;
+            background-color: #111; border: 1px solid var(--border-color); border-radius: 6px 6px 0 0;
+            font-family: 'Consolas', monospace; min-height: 0; overflow: hidden;
+        }
+        .session-report {
+            width: 0; display: flex; flex-direction: column;
+            background-color: #0d1117; border: 1px solid var(--border-color); border-left: none;
+            border-radius: 0 6px 0 0; font-family: 'Consolas', monospace;
+            transition: width 0.3s; overflow: hidden;
+        }
+        .session-report.open { width: 340px; min-width: 340px; }
+        .session-report .sr-toolbar {
+            padding: 8px 12px; background-color: #161b22;
+            border-bottom: 1px solid var(--border-color);
+            display: flex; justify-content: space-between; align-items: center; font-size: 0.85rem;
+            color: var(--session-color); flex-shrink: 0;
+        }
+        .session-report .sr-content { flex: 1; overflow-y: auto; padding: 10px; font-size: 0.8rem; min-height: 0; }
+        .sr-session { margin-bottom: 10px; padding: 8px; background: #1a1f2b; border-radius: 4px; border-left: 3px solid var(--session-color); }
+        .sr-session.active { border-left-color: var(--learn-color); }
+        .sr-header { color: var(--session-color); font-weight: bold; margin-bottom: 4px; }
+        .sr-params { color: #8b949e; font-size: 0.78rem; }
+        .sr-params .changed { color: var(--learn-color); font-weight: bold; }
+        .sr-events { color: #6e7681; font-size: 0.75rem; margin-top: 4px; }
+        .sr-arrow { color: var(--learn-color); text-align: center; margin: 4px 0; font-size: 0.8rem; }
+        .sr-summary { padding: 8px; background: #1c2333; border-radius: 4px; border: 1px solid var(--learn-color); margin-bottom: 10px; }
+        .sr-summary .sr-header { color: var(--learn-color); }
+        .log-toolbar {
+            padding: 8px 12px; background-color: var(--panel-bg);
+            border-bottom: 1px solid var(--border-color);
+            display: flex; justify-content: space-between; align-items: center; font-size: 0.85rem;
+        }
+        #logWindow { flex: 1; overflow-y: auto; padding: 10px; font-size: 0.85rem; min-height: 0; }
+        .log-entry { margin-bottom: 6px; border-bottom: 1px solid #222; padding-bottom: 4px; }
+        .log-line-1 { display: flex; align-items: center; width: 100%; }
+        .ts { color: #666; font-size: 0.75rem; min-width: 85px; flex-shrink: 0; }
+        .dir { font-weight: bold; width: 45px; text-align: center; border-radius: 3px; font-size: 0.75rem; margin-right: 10px; flex-shrink: 0; }
+        .dir.tx { background: #3a2e2e; color: var(--tx-color); }
+        .dir.rx { background: #203530; color: var(--rx-color); }
+        .hex-dump { color: #aaa; flex-grow: 1; word-break: break-all; font-size: 0.9em; }
+        .desc { display: block; margin-left: 100px; color: #ccc; margin-top: 2px; padding-left: 8px; border-left: 2px solid #444; white-space: pre-wrap; font-size: 0.9em; }
+        .desc.sys { color: var(--sys-color); border-color: var(--sys-color); }
+        .desc.err { color: var(--err-color); border-color: var(--err-color); }
+        .desc.sync { color: var(--sync-color); border-color: var(--sync-color); }
+        .desc.learn { color: var(--learn-color); border-color: var(--learn-color); }
+        .desc.session { color: var(--session-color); border-color: var(--session-color); }
+        .send-bar { padding: 10px; background-color: var(--panel-bg); display: flex; gap: 10px; }
+        .send-bar input { flex: 1; width: auto; }
+        /* Status dashboard */
+        .dashboard {
+            background-color: var(--panel-bg); border: 1px solid var(--border-color);
+            border-radius: 0 0 6px 6px; border-top: none; padding: 10px 12px;
+            font-size: 0.82rem; display: grid; grid-template-columns: 1fr 1fr; gap: 4px 16px;
+        }
+        .dash-section { margin-bottom: 6px; }
+        .dash-label { color: #888; }
+        .dash-val { color: var(--rx-color); font-weight: bold; }
+        .dash-val.warn { color: var(--err-color); }
+        .dash-title { color: var(--accent-color); font-weight: bold; margin-bottom: 4px; grid-column: 1 / -1; border-bottom: 1px solid #333; padding-bottom: 3px; }
+        .curve-bar { display: flex; gap: 2px; align-items: flex-end; height: 40px; margin-top: 4px; grid-column: 1 / -1; }
+        .curve-bar .bar { flex: 1; background: var(--accent-color); border-radius: 2px 2px 0 0; min-width: 0; position: relative; transition: height 0.3s; }
+        .curve-bar .bar span { position: absolute; bottom: -14px; left: 50%; transform: translateX(-50%); font-size: 0.65rem; color: #888; }
+        .curve-bar .bar .bar-val { position: absolute; top: -14px; left: 50%; transform: translateX(-50%); font-size: 0.6rem; color: #aaa; }
+        .divider { border-top: 1px solid #333; margin: 10px 0; width: 100%; }
+        .unit { font-size: 0.8em; color: #888; margin-left: 2px; margin-right: 8px; }
+        .warn { color: #ce9178; font-size: 0.8em; }
+    </style>
+</head>
+<body>
+
+<header>
+    <div style="display:flex; align-items:center;">
+        <h1>📡 DERMA-p 调试助手</h1>
+        <span id="btStatus" class="status disconnected">● 未连接</span>
+    </div>
+    <div>
+        <button id="btnConnect" class="primary">🔍 搜索并连接</button>
+        <button onclick="clearLog()">🗑️ 清空日志</button>
+    </div>
+</header>
+
+<div class="container">
+    <div class="controls">
+        
+        <div class="card">
+            <div class="card-title sys">
+                <span>🛠️ 设备系统管理 (0xC0-0xC5)</span>
+                <button class="primary" style="padding:2px 8px; background-color:var(--sys-color)" onclick="sendSysCmd(0xC0, [])">一键全查 (0xC0)</button>
+            </div>
+            <div class="row">
+                <label>Name:</label>
+                <input type="text" id="sys_name" placeholder="蓝牙名称">
+                <button onclick="setSysName()">修改(C1)</button>
+                <button onclick="sendSysCmd(0xC4, [])">查询(C4)</button>
+            </div>
+            <div class="row">
+                <label>SN:</label>
+                <input type="text" id="sys_sn" placeholder="序列号">
+                <button onclick="setSysSN()">修改(C2)</button>
+                <button onclick="sendSysCmd(0xC3, [])">查询(C3)</button>
+            </div>
+            <div class="row">
+                <label>Ver:</label>
+                <input type="text" id="sys_ver" readonly placeholder="v0.0.0" style="color:#aaa; border:none; width:80px;">
+                <button onclick="sendSysCmd(0xC5, [])">查询版本 (C5)</button>
+                <button onclick="sendCmd(0xD3, [], '出厂重置')" style="background:#5a2020; border-color:#f44336; margin-left:20px">⚠ 出厂重置 (0xD3)</button>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-title">
+                <span>⚡ 电刺激参数 (0x10)</span>
+                <button class="primary" style="padding:2px 8px" onclick="sendStimAll()">一键发送</button>
+            </div>
+            <div class="row">
+                <label>模式:</label>
+                <select id="stim_mode" onchange="handleModeChange()">
+                    <option value="0">舒缓模式</option>
+                    <option value="1">强效模式</option>
+                </select>
+                <label>档位:</label>
+                <input type="number" id="stim_gear" value="1" min="1" max="10" oninput="updateStimPreview()">
+                <button onclick="sendSingle('GEAR')">单设</button>
+                <span class="warn">(1-10)</span>
+            </div>
+            <div class="row">
+                <label>时间:</label>
+                <input type="number" id="stim_time" value="15" min="1" max="30" oninput="updateStimPreview()">
+                <span class="unit">min</span>
+                <button onclick="sendSingle('TIME')">Set Time (0x19)</button>
+                <label>频率:</label>
+                <input type="number" id="stim_freq" value="100" min="2" max="200" oninput="updateStimPreview()">
+                <span class="unit">Hz</span>
+                <label>脉宽:</label>
+                <input type="number" id="stim_width" value="200" min="50" max="500" oninput="updateStimPreview()">
+                <span class="unit">us</span>
+            </div>
+            <div class="row">
+                <label>电压:</label>
+                <select id="stim_volt" onchange="updateStimPreview()">
+                    <option value="0">0: 11V</option><option value="1">1: 15V</option>
+                    <option value="2">2: 26V</option><option value="3">3: 30V</option>
+                    <option value="4">4: 45V</option><option value="5">5: 48V</option>
+                    <option value="6">6: 52V</option><option value="7" selected>7: 56V</option>
+                </select>
+                <button onclick="sendSingle('VOLT')">单设</button>
+            </div>
+            <div class="divider"></div>
+            <div class="row" style="justify-content: center;">
+                <button id="btn_mode_set" onclick="sendCurrentModeSet()" style="width:100%; height:32px; font-weight:bold;">设为舒缓模式参数 (0x11)</button>
+            </div>
+            <div class="hex-preview-box">
+                <input type="text" class="hex-preview" id="prev_stim" readonly placeholder="Hex Preview">
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-title learn">
+                <span>📐 学习参数 (0x17) & 淡入/补强 (0x18)</span>
+            </div>
+            <div class="row">
+                <label>A5:</label>
+                <input type="number" id="learn_a5" value="15.00" step="0.01" min="6" max="39" style="width:65px">
+                <span class="unit">mA</span>
+                <label>d:</label>
+                <input type="number" id="learn_d" value="3.00" step="0.01" min="1" max="9" style="width:65px">
+                <span class="unit">mA</span>
+                <label>r_avg:</label>
+                <input type="number" id="learn_ravg" value="2.00" step="0.01" min="1.5" max="3.5" style="width:65px">
+                <span class="unit">mA/s</span>
+            </div>
+            <div class="row">
+                <button onclick="sendLearnParams()" class="primary" style="background-color:var(--learn-color); color:#000">发送学习参数 (0x17)</button>
+            </div>
+            <div class="divider"></div>
+            <div class="row">
+                <label>I入:</label>
+                <input type="number" id="ramp_entry" value="6.00" step="0.01" min="1" max="15" style="width:65px">
+                <span class="unit">mA</span>
+                <label>步进:</label>
+                <input type="number" id="ramp_step" value="1.00" step="0.01" min="0.5" max="2.55" style="width:65px">
+                <span class="unit">mA</span>
+            </div>
+            <div class="row">
+                <label>延迟:</label>
+                <input type="number" id="comp_delay" value="60" min="10" max="120" style="width:50px">
+                <span class="unit">s</span>
+                <label>比例:</label>
+                <input type="number" id="comp_ratio" value="15" min="5" max="30" style="width:50px">
+                <span class="unit">%</span>
+                <button onclick="sendRampCompParams()" class="primary" style="background-color:var(--learn-color); color:#000">发送淡入/补强 (0x18)</button>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-title">
+                <span>🎨 个性化 & 呼吸设置 (0x20/0x16)</span>
+                <button class="primary" style="padding:2px 8px" onclick="sendPersonalAll()">一键发送灯光</button>
+            </div>
+            <div class="row">
+                <label>待机:</label>
+                <input type="color" id="pk_sys" value="#A03C0A" oninput="syncColor('sys', 'pk')">
+                <input type="number" id="c_sys_r" value="160" min="0" max="255" oninput="syncColor('sys', 'num')">
+                <input type="number" id="c_sys_g" value="60" min="0" max="255" oninput="syncColor('sys', 'num')">
+                <input type="number" id="c_sys_b" value="10" min="0" max="255" oninput="syncColor('sys', 'num')">
+            </div>
+            <div class="row">
+                <label>运行:</label>
+                <input type="color" id="pk_run" value="#D23719" oninput="syncColor('run', 'pk')">
+                <input type="number" id="c_run_r" value="210" min="0" max="255" oninput="syncColor('run', 'num')">
+                <input type="number" id="c_run_g" value="55" min="0" max="255" oninput="syncColor('run', 'num')">
+                <input type="number" id="c_run_b" value="25" min="0" max="255" oninput="syncColor('run', 'num')">
+            </div>
+            <div class="row">
+                <label>亮度:</label>
+                <select id="p_bright"><option value="0">0: 100%</option><option value="1">1: 50%</option><option value="2">2: 25%</option><option value="3">3: 12.5%</option><option value="4">4: 6.25%</option></select>
+                <button onclick="sendSingle('BRIGHT')">单设亮度</button>
+                <button onclick="sendSingle('COLOR')">单设颜色</button>
+            </div>
+            <div class="divider"></div>
+            <div class="row">
+                <label style="min-width:35px">输出:</label>
+                <select id="breath_en" style="width:60px"><option value="0">关闭</option><option value="1">开启</option></select>
+                <label style="min-width:35px; margin-left:10px">灯效:</label>
+                <select id="breath_led_en" style="width:60px"><option value="0">常亮</option><option value="1">呼吸</option></select>
+            </div>
+            <div class="row">
+                <label>吸气:</label><input type="number" id="breath_inhale" value="4" min="1" max="30"><span class="unit">s</span>
+                <label>吸持:</label><input type="number" id="breath_hold_h" value="7" min="0" max="30"><span class="unit">s</span>
+            </div>
+            <div class="row">
+                <label>呼气:</label><input type="number" id="breath_exhale" value="8" min="1" max="30"><span class="unit">s</span>
+                <label>呼持:</label><input type="number" id="breath_hold_l" value="0" min="0" max="30"><span class="unit">s</span>
+                <button onclick="sendBreath()" class="primary" style="background-color:#4caf50; margin-left:5px">设置呼吸(0x16)</button>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-title">🎮 控制 & 查询</div>
+            <div class="row">
+                <button onclick="sendCtrl(0x01)">▶ 启动</button>
+                <button onclick="sendCtrl(0x00)">⏹ 停止</button>
+                <button onclick="sendCtrl(0x02)">➕ 加档</button>
+                <button onclick="sendCtrl(0x03)">➖ 减档</button>
+                <button onclick="sendCtrl(0x04)">🔄 换模</button>
+            </div>
+            <div class="divider"></div>
+            <div class="row">
+                <button onclick="sendCmd(0x01, [], '查询所有')">🔍 查询所有 (0x01)</button>
+                <button onclick="sendCmd(0x02, [], '查询电刺激')">⚡ 查询电刺激 (0x02)</button>
+                <button onclick="sendCmd(0x03, [], '查询个性化')">🎨 查询个性化 (0x03)</button>
+            </div>
+            <div class="divider"></div>
+            <div class="card-title session" style="margin-top:0"><span>📊 Session 数据 (0xD0-0xD2)</span></div>
+            <div class="row">
+                <button onclick="sendCmd(0xD0, [], '查询Session数')" style="border-color:var(--session-color)">查询数量 (0xD0)</button>
+                <button onclick="readAllSessions()" style="border-color:var(--session-color)">📥 读取全部Session</button>
+                <button id="btnClearSession" onclick="clearSessions()" style="border-color:var(--err-color); background:#3a2020">🗑 清空Session</button>
+                <span id="sessionCount" style="color:var(--session-color); font-size:0.85rem; margin-left:8px">未读: ?</span>
+            </div>
+            <div class="divider"></div>
+            <div class="row">
+                <span class="unit" style="margin-left:0">回环:</span>
+                <button onclick="sendCmd(0xB2, [], '模拟关机')">🔋 模拟关机</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="right-panel">
+        <div class="split-top">
+            <div class="logs">
+                <div class="log-toolbar">
+                    <span>📝 通讯日志</span>
+                    <label><input type="checkbox" id="autoScroll" checked> 自动滚动</label>
+                </div>
+                <div id="logWindow"></div>
+                <div class="send-bar">
+                    <input type="text" id="manualHex" placeholder="手动HEX (例: AA 55 01 01 BB)">
+                    <button onclick="sendManual()">发送</button>
+                </div>
+            </div>
+            <div class="session-report" id="sessionReport">
+                <div class="sr-toolbar">
+                    <span>📊 Session 学习轨迹</span>
+                    <button onclick="closeSessionReport()" style="padding:1px 6px; font-size:0.75rem">✕</button>
+                </div>
+                <div class="sr-content" id="srContent">
+                    <div style="color:#6e7681; text-align:center; margin-top:40px">点击「读取全部Session」<br>查看学习轨迹</div>
+                </div>
+            </div>
+        </div>
+        <div class="dashboard" id="dashboard">
+            <div class="dash-title">📊 设备状态仪表盘</div>
+            <div><span class="dash-label">模式: </span><span class="dash-val" id="d_mode">--</span></div>
+            <div><span class="dash-label">档位: </span><span class="dash-val" id="d_gear">--</span></div>
+            <div><span class="dash-label">运行: </span><span class="dash-val" id="d_running">--</span></div>
+            <div><span class="dash-label">时间: </span><span class="dash-val" id="d_time">--</span></div>
+            <div><span class="dash-label">频率: </span><span class="dash-val" id="d_freq">--</span></div>
+            <div><span class="dash-label">脉宽: </span><span class="dash-val" id="d_width">--</span></div>
+            <div><span class="dash-label">电压: </span><span class="dash-val" id="d_volt">--</span></div>
+            <div><span class="dash-label">呼吸: </span><span class="dash-val" id="d_breath">--</span></div>
+            <div class="dash-title" style="margin-top:6px">📐 学习参数 & 电流曲线</div>
+            <div><span class="dash-label">A5: </span><span class="dash-val" id="d_a5">--</span></div>
+            <div><span class="dash-label">d: </span><span class="dash-val" id="d_d">--</span></div>
+            <div><span class="dash-label">r_avg: </span><span class="dash-val" id="d_ravg">--</span></div>
+            <div><span class="dash-label">I_entry: </span><span class="dash-val" id="d_ientry">--</span></div>
+            <div class="curve-bar" id="curveBar"></div>
+            <div style="grid-column:1/-1; font-size:0.7rem; color:#666; text-align:center; margin-top:16px">档位电流 (mA) — 基于A5+d曲线模型</div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const SERVICE_UUID = 0xAE30;
+    const CHAR_WRITE_UUID = 0xAE01;
+    const CHAR_NOTIFY_UUID = 0xAE02;
+    let device, writeChar;
+    let rxBuffer = [];
+    let lastSessionCount = 0;
+    let sessionRingMeta = null;   // {write_offset, record_count, total_sessions}
+    let sessionDataBuf = [];      // accumulated raw session bytes
+    let sessionReadDone = false;
+
+    // ================= Connection =================
+    document.getElementById('btnConnect').onclick = async () => {
+        if (device && device.gatt.connected) { device.gatt.disconnect(); return; }
+        try {
+            log('SYS', '正在搜索设备...', 'echo');
+            device = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: [SERVICE_UUID] });
+            device.addEventListener('gattserverdisconnected', onDisconnect);
+            const server = await device.gatt.connect();
+            const service = await server.getPrimaryService(SERVICE_UUID);
+            writeChar = await service.getCharacteristic(CHAR_WRITE_UUID);
+            const notifyChar = await service.getCharacteristic(CHAR_NOTIFY_UUID);
+            await notifyChar.startNotifications();
+            notifyChar.addEventListener('characteristicvaluechanged', onDataRx);
+            onConnect();
+        } catch (e) { log('ERR', '连接失败: '+e, 'echo', 'err'); }
+    };
+
+    function onConnect() {
+        updateConnStatus(true, device.name);
+        document.getElementById('btnConnect').textContent = '断开连接';
+        document.querySelectorAll('button:not(#btnConnect)').forEach(b => b.disabled = false);
+        log('SYS', '连接成功，自动查询参数...', 'echo');
+        setTimeout(() => sendCmd(0x01, []), 300);
+    }
+    function onDisconnect() {
+        updateConnStatus(false);
+        document.getElementById('btnConnect').textContent = '搜索并连接';
+        document.querySelectorAll('button:not(#btnConnect)').forEach(b => b.disabled = true);
+        log('SYS', '设备已断开', 'echo', 'err');
+    }
+    function updateConnStatus(connected, name) {
+        const el = document.getElementById('btStatus');
+        if (connected) { el.className = 'status connected'; el.textContent = '● 已连接: ' + (name || 'Unknown'); }
+        else { el.className = 'status disconnected'; el.textContent = '● 未连接'; }
+    }
+
+    // ================= Protocol =================
+    function buildPacket(cmd, payload) {
+        const len = payload.length + 1;
+        const pkt = [0xAA, 0x55, len, cmd, ...payload];
+        let sum = len + cmd;
+        payload.forEach(b => sum += b);
+        pkt.push(sum & 0xFF);
+        return new Uint8Array(pkt);
+    }
+    async function sendCmd(cmd, payload, desc) {
+        if (!writeChar) return;
+        const pkt = buildPacket(cmd, payload);
+        try {
+            await writeChar.writeValueWithoutResponse(pkt);
+            const hex = Array.from(pkt).map(b=>b.toString(16).padStart(2,'0').toUpperCase()).join(' ');
+            log('TX', hex, 'tx', desc || `CMD: 0x${cmd.toString(16).toUpperCase()}`);
+        } catch (e) { log('ERR', e, 'echo', 'err'); }
+    }
+
+    // ================= RX Parser =================
+    function onDataRx(e) {
+        const data = new Uint8Array(e.target.value.buffer);
+        for(let b of data) rxBuffer.push(b);
+        while (true) {
+            let headIdx = -1;
+            for(let i=0;i<rxBuffer.length-1;i++) { if(rxBuffer[i]===0xAA && rxBuffer[i+1]===0x55) { headIdx=i; break; } }
+            if (headIdx===-1) { if(rxBuffer.length>200) rxBuffer=[]; break; }
+            if (headIdx>0) rxBuffer.splice(0, headIdx);
+            if (rxBuffer.length < 3) break;
+            const len = rxBuffer[2];
+            const totalLen = len + 4;
+            if (rxBuffer.length < totalLen) break;
+            const packet = rxBuffer.slice(0, totalLen);
+            rxBuffer.splice(0, totalLen);
+            const hexStr = Array.from(packet).map(b=>b.toString(16).padStart(2,'0').toUpperCase()).join(' ');
+            parseAndLog(packet, hexStr);
+        }
+    }
+
+    function toHex(n) { return n.toString(16).padStart(2,'0').toUpperCase(); }
+    function safeDecode(bytes) { try { let end=bytes.indexOf(0); if(end!==-1) bytes=bytes.slice(0,end); return new TextDecoder("utf-8").decode(new Uint8Array(bytes)); } catch(e) { return "[Decode Err]"; } }
+    function safeSetVal(id, val) { const el=document.getElementById(id); if(el) { el.value=val; el.classList.remove('synced'); void el.offsetWidth; el.classList.add('synced'); } }
+    function getInt(id) { return parseInt(document.getElementById(id).value)||0; }
+    function getFloat(id) { return parseFloat(document.getElementById(id).value)||0; }
+    function getBrightStr(b) { return ["100%","50%","25%","12.5%","6.25%"][b]||"?"; }
+    function getErrStr(e) { return {0:"成功",1:"运行中禁止",2:"参数越界",3:"档位极限",4:"已废弃",0xEE:"校验错误",0xFF:"未知命令"}[e]||`Err(0x${e.toString(16)})`; }
+    function getVoltStr(v) { return ["11V","15V","26V","30V","45V","48V","52V","56V"][v]||"?"; }
+
+    function formatRemainSec(sec) {
+    if (!sec || sec <= 0) return '00:00';
+    const mm = Math.floor(sec / 60);
+    const ss = sec % 60;
+    return `${mm.toString().padStart(2,'0')}:${ss.toString().padStart(2,'0')}`;
+    }
+    
+    // ================= Curve model (JS mirror of firmware) =================
+    function calcCurve(A5, d) {
+        if (d < 0.1) d = 0.1;
+        const LN5 = Math.log(5);
+        const pL = Math.log(A5/d) / LN5;
+        let lo=0.5, hi=4;
+        for(let i=0;i<30;i++) { let pH=(lo+hi)*0.5; if(d*(Math.pow(5,pH)-Math.pow(4,pH))>=3) hi=pH; else lo=pH; }
+        let pH = (lo+hi)*0.5;
+        if (A5 + d*Math.pow(5,pH) > 45) { let r2=(45-A5)/d; if(r2>1) pH=Math.log(r2)/LN5; }
+        const I = [];
+        for (let g=1;g<=10;g++) {
+            let val; if(g===5) val=A5; else if(g<5) val=A5-d*Math.pow(5-g,pL); else val=A5+d*Math.pow(g-5,pH);
+            if(val<0.033) val=0.033; if(val>67) val=67; I.push(val);
+        }
+        return I;
+    }
+
+    function updateDashboard(params) {
+        const d = id => document.getElementById(id);
+        if (params.mode !== undefined) d('d_mode').textContent = params.mode === 0 ? '舒缓' : '强效';
+        if (params.gear !== undefined) d('d_gear').textContent = `${params.gear+1} 档`;
+        if (params.running !== undefined) { d('d_running').textContent = params.running ? '▶ 运行中' : '⏹ 待机'; d('d_running').className = 'dash-val' + (params.running ? ' warn' : ''); }
+        if (params.time !== undefined) {
+        if (params.remain_sec !== undefined) {
+                d('d_time').textContent = `${params.time} min / 余 ${formatRemainSec(params.remain_sec)}`;
+            } else {
+                d('d_time').textContent = `${params.time} min`;
+            }
+        }
+        if (params.freq !== undefined) d('d_freq').textContent = `${params.freq} Hz`;
+        if (params.width !== undefined) d('d_width').textContent = `${params.width} us`;
+        if (params.volt !== undefined) d('d_volt').textContent = getVoltStr(params.volt);
+        if (params.breath_en !== undefined) d('d_breath').textContent = params.breath_en ? `开 (${params.b_inh||'?'}/${params.b_hh||0}/${params.b_exh||'?'}/${params.b_hl||0}s)` : '关';
+        if (params.a5 !== undefined) { d('d_a5').textContent = (params.a5/100).toFixed(2)+' mA'; safeSetVal('learn_a5', (params.a5/100).toFixed(2)); }
+        if (params.d_val !== undefined) { d('d_d').textContent = (params.d_val/100).toFixed(2)+' mA'; safeSetVal('learn_d', (params.d_val/100).toFixed(2)); }
+        if (params.ravg !== undefined) { d('d_ravg').textContent = (params.ravg/100).toFixed(2)+' mA/s'; safeSetVal('learn_ravg', (params.ravg/100).toFixed(2)); }
+        if (params.ientry !== undefined) { d('d_ientry').textContent = (params.ientry/100).toFixed(2)+' mA'; safeSetVal('ramp_entry', (params.ientry/100).toFixed(2)); }
+        if (params.ramp_step !== undefined) safeSetVal('ramp_step', (params.ramp_step/100).toFixed(2));
+        if (params.comp_delay !== undefined) safeSetVal('comp_delay', params.comp_delay);
+        if (params.comp_ratio !== undefined) safeSetVal('comp_ratio', params.comp_ratio);
+        // Draw curve
+        if (params.a5 !== undefined && params.d_val !== undefined) {
+            const A5 = params.a5/100, dd = params.d_val/100;
+            const curve = calcCurve(A5, dd);
+            const maxI = Math.max(...curve, 1);
+            const bar = document.getElementById('curveBar');
+            bar.innerHTML = '';
+            const gear = params.gear !== undefined ? params.gear : -1;
+            curve.forEach((v,i) => {
+                const h = Math.max(2, v/maxI*38);
+                const el = document.createElement('div');
+                el.className = 'bar';
+                el.style.height = h + 'px';
+                el.style.background = i === gear ? '#f0a030' : (i === 4 ? '#4ec9b0' : 'var(--accent-color)');
+                el.innerHTML = `<span class="bar-val">${v.toFixed(1)}</span><span>${i+1}</span>`;
+                bar.appendChild(el);
+            });
+        }
+    }
+
+    // ================= Parse RX Packets =================
+    function parseAndLog(pkt, hexStr) {
+        const cmd = pkt[3];
+        const pl = pkt.slice(4, pkt.length - 1);
+        let desc = "", style = "";
+        let sync = false;
+        try {
+            switch(cmd) {
+                case 0xF0: {
+                    if (pl[1] === 0) desc = `ACK成功: CMD 0x${toHex(pl[0])}`;
+                    else { desc = `ACK失败: CMD 0x${toHex(pl[0])} → ${getErrStr(pl[1])}`; style="err"; }
+                    break;
+                }
+                case 0x80: // REPORT ALL (new: 36 bytes, with remain_sec)
+                case 0x81: { // REPORT STIM (new: 23 bytes, with remain_sec)
+                    sync = true;
+                
+                    const m  = pl[0];
+                    const g  = pl[1];
+                    const t  = pl[2];
+                    const f  = (pl[3] << 8) | pl[4];
+                    const w  = (pl[5] << 8) | pl[6];
+                    const v  = pl[7];
+                    const run = pl[8];
+                
+                    // 新增: 剩余时间(秒)
+                    const remain = (pl[9] << 8) | pl[10];
+                
+                    // 后续字段整体后移2字节
+                    const b_en  = pl[11];
+                    const b_led = pl[12];
+                    const b_inh = pl[13];
+                    const b_hh  = pl[14];
+                    const b_exh = pl[15];
+                    const b_hl  = pl[16];
+                
+                    const a5 = (pl[17] << 8) | pl[18];
+                    const dd = (pl[19] << 8) | pl[20];
+                    const ra = (pl[21] << 8) | pl[22];
+                
+                    desc = `${m===0?'舒缓':'强效'} ${g+1}档 ${t}min ${f}Hz ${w}us 电压${getVoltStr(v)} ${run?'[运行中]':'[待机]'}`;
+                    desc += `\n剩余时间: ${formatRemainSec(remain)} (${remain}s)`;
+                    desc += `\n呼吸:${b_en?'开':'关'} 灯:${b_led?'呼吸':'常亮'} (吸${b_inh}/持${b_hh}/呼${b_exh}/持${b_hl}s)`;
+                    desc += `\n学习: A5=${(a5/100).toFixed(2)}mA d=${(dd/100).toFixed(2)}mA r_avg=${(ra/100).toFixed(2)}mA/s`;
+                
+                    safeSetVal('stim_mode', m);
+                    safeSetVal('stim_gear', g+1);
+                    safeSetVal('stim_time', t);
+                    safeSetVal('stim_freq', f);
+                    safeSetVal('stim_width', w);
+                    safeSetVal('stim_volt', v);
+                
+                    safeSetVal('breath_en', b_en);
+                    safeSetVal('breath_led_en', b_led);
+                    safeSetVal('breath_inhale', b_inh);
+                    safeSetVal('breath_hold_h', b_hh);
+                    safeSetVal('breath_exhale', b_exh);
+                    safeSetVal('breath_hold_l', b_hl);
+                
+                    let dashParams = {
+                        mode: m,
+                        gear: g,
+                        running: run,
+                        time: t,
+                        remain_sec: remain,
+                        freq: f,
+                        width: w,
+                        volt: v,
+                        breath_en: b_en,
+                        b_inh: b_inh,
+                        b_hh: b_hh,
+                        b_exh: b_exh,
+                        b_hl: b_hl,
+                        a5: a5,
+                        d_val: dd,
+                        ravg: ra
+                    };
+                
+                    if (cmd === 0x80 && pl.length >= 36) {
+                        const sr = pl[23], sg = pl[24], sb = pl[25];
+                        const rr = pl[26], rg = pl[27], rb = pl[28];
+                        const br = pl[29];
+                    
+                        const ie = (pl[30] << 8) | pl[31];
+                        const rs = pl[32];
+                        const cd = pl[33];
+                        const cr = pl[34];
+                        // pl[35] 预留字节
+                    
+                        desc += `\n灯光: Sys(${sr},${sg},${sb}) Run(${rr},${rg},${rb}) 亮度${getBrightStr(br)}`;
+                        desc += `\n淡入: I_entry=${(ie/100).toFixed(2)}mA step=${(rs/100).toFixed(2)}mA 补强延迟${cd}s 比例${cr}%`;
+                    
+                        safeSetVal('c_sys_r', sr); safeSetVal('c_sys_g', sg); safeSetVal('c_sys_b', sb);
+                        document.getElementById('pk_sys').value = "#" + toHex(sr) + toHex(sg) + toHex(sb);
+                    
+                        safeSetVal('c_run_r', rr); safeSetVal('c_run_g', rg); safeSetVal('c_run_b', rb);
+                        document.getElementById('pk_run').value = "#" + toHex(rr) + toHex(rg) + toHex(rb);
+                    
+                        safeSetVal('p_bright', br);
+                    
+                        dashParams.ientry = ie;
+                        dashParams.ramp_step = rs;
+                        dashParams.comp_delay = cd;
+                        dashParams.comp_ratio = cr;
+                    }
+                
+                    updateDashboard(dashParams);
+                    style = "sync";
+                    break;
+                }
+                case 0x82: {
+                    sync = true;
+                    const sr=pl[0],sg=pl[1],sb=pl[2],rr=pl[3],rg=pl[4],rb=pl[5],br=pl[6];
+                    desc = `个性化: Sys(${sr},${sg},${sb}) Run(${rr},${rg},${rb}) 亮度${getBrightStr(br)}`;
+                    safeSetVal('c_sys_r',sr); safeSetVal('c_sys_g',sg); safeSetVal('c_sys_b',sb);
+                    document.getElementById('pk_sys').value="#"+toHex(sr)+toHex(sg)+toHex(sb);
+                    safeSetVal('c_run_r',rr); safeSetVal('c_run_g',rg); safeSetVal('c_run_b',rb);
+                    document.getElementById('pk_run').value="#"+toHex(rr)+toHex(rg)+toHex(rb);
+                    safeSetVal('p_bright',br);
+                    break;
+                }
+                case 0xC0: {
+                    // BT chip: device info (SN + Name + Ver)
+                    style="sys"; let ptr=0;
+                    if (pl.length > 3) {
+                        const snLen=pl[ptr++]; const sn=safeDecode(pl.slice(ptr,ptr+snLen)); ptr+=snLen;
+                        safeSetVal('sys_sn',sn); desc+=`SN:${sn} `;
+                        const nameLen=pl[ptr++]; const name=safeDecode(pl.slice(ptr,ptr+nameLen)); ptr+=nameLen;
+                        safeSetVal('sys_name',name); updateConnStatus(true,name); desc+=`Name:${name} `;
+                        const v1=pl[ptr++],v2=pl[ptr++],v3=pl[ptr++];
+                        safeSetVal('sys_ver',`v${v1}.${v2}.${v3}`); desc+=`Ver:v${v1}.${v2}.${v3}`;
+                    }
+                    break;
+                }
+                case 0xC1: // BT chip: set name echo
+                case 0xC4: { style="sys"; const nameStr=safeDecode(pl); desc=`蓝牙名: ${nameStr}`; safeSetVal('sys_name',nameStr); updateConnStatus(true,nameStr); break; }
+                case 0xC2: desc = `设置SN结果: ${pl[0]===0?'成功':'失败'}`; style="sys"; break;
+                case 0xC3: { const snStr=safeDecode(pl); desc=`SN序列号: ${snStr}`; safeSetVal('sys_sn',snStr); style="sys"; break; }
+                case 0xC5: { style="sys"; desc=`固件版本: v${pl[0]}.${pl[1]}.${pl[2]}`; safeSetVal('sys_ver',`v${pl[0]}.${pl[1]}.${pl[2]}`); break; }
+
+                // ===== MCU Session commands (0xD0-0xD3) =====
+                case 0xD0: {
+                    // Session count
+                    lastSessionCount = pl[0];
+                    document.getElementById('sessionCount').textContent = `未读: ${pl[0]} 条`;
+                    desc = `Session数量: ${pl[0]} 条`;
+                    style = "session";
+                    break;
+                }
+                case 0xD1: {
+                    // Session raw data chunk - accumulate into buffer
+                    desc = `Session数据块 (${pl.length}字节)`;
+                    // Check if this is Ring Meta (first 5-byte read)
+                    if (!sessionRingMeta && pl.length === 5) {
+                        const wo = pl[0] | (pl[1]<<8);
+                        const rc = pl[2];
+                        const ts = pl[3] | (pl[4]<<8);
+                        sessionRingMeta = {write_offset: wo, record_count: rc, total_sessions: ts};
+                        sessionDataBuf = [];
+                        sessionReadDone = false;
+                        desc += `\nRing Meta: write_offset=${wo}, records=${rc}, total=${ts}`;
+                    } else {
+                        // Accumulate data bytes
+                        for (let i=0; i<pl.length; i++) sessionDataBuf.push(pl[i]);
+                        desc += ` (累计 ${sessionDataBuf.length} 字节)`;
+                        // Check if we've received enough
+                        if (sessionRingMeta && sessionDataBuf.length >= sessionRingMeta.write_offset && !sessionReadDone) {
+                            sessionReadDone = true;
+                            const buf = sessionDataBuf.slice(0, sessionRingMeta.write_offset);
+                            const parsed = parseSessionBuffer(buf, sessionRingMeta.record_count);
+                            let summary = `\n========== 全部 ${parsed.length} 条 Session ==========`;
+                            parsed.forEach((s, idx) => {
+                                summary += `\n[${idx+1}] ${s.modeStr} ${s.stopStr} 起始${s.startGear+1}档 ${s.elapsedSec}s/${s.timeMin}min A5=${s.a5} d=${s.d} r=${s.r} 事件${s.evtCnt}个`;
+                                s.events.forEach(ev => { summary += `\n    @${ev.sec}s: ${ev.type}`; });
+                            });
+                            log('SYS', '', 'echo', summary, 'session');
+                            renderSessionReport(parsed);
+                        }
+                    }
+                    style = "session";
+                    break;
+                }
+                case 0xD2: {
+                    // ACK clear session
+                    if (pl.length >= 2) {
+                        desc = `清空Session: ${pl[1]===0 ? '成功' : '失败 '+getErrStr(pl[1])}`;
+                    } else {
+                        desc = `清空Session ACK`;
+                    }
+                    style = "session";
+                    break;
+                }
+                case 0xD3: {
+                    // Factory reset ACK
+                    if (pl.length >= 2) {
+                        desc = `出厂重置: ${pl[1]===0 ? '成功' : '失败'}`;
+                    } else {
+                        desc = `出厂重置 ACK`;
+                    }
+                    style = "sys";
+                    break;
+                }
+
+                case 0xA1: desc=`电池: ${pl[1]}%, ${(pl[2]<<8|pl[3])}mV`; break;
+                case 0xB2: desc="通知: [低电量关机]"; style="err"; break;
+                default: desc = `CMD: 0x${cmd.toString(16).toUpperCase()} (${pl.length}字节)`;
+            }
+        } catch(e) { desc = "解析异常: " + e.message; style = "err"; }
+        log('RX', hexStr, 'rx', desc, style);
+    }
+
+    // ================= Send Functions =================
+    function sendBreath() {
+        sendCmd(0x16, [getInt('breath_en'), getInt('breath_led_en'), getInt('breath_inhale'), getInt('breath_hold_h'), getInt('breath_exhale'), getInt('breath_hold_l')], "设置呼吸参数");
+    }
+    function sendStimAll() {
+        const f=getInt('stim_freq'), w=getInt('stim_width');
+        sendCmd(0x10, [getInt('stim_mode'), getInt('stim_gear')-1, getInt('stim_time'), f>>8, f&0xFF, w>>8, w&0xFF, getInt('stim_volt')], "完整电刺激设置");
+    }
+    function sendPersonalAll() {
+        sendCmd(0x20, [getInt('c_sys_r'), getInt('c_sys_g'), getInt('c_sys_b'), getInt('c_run_r'), getInt('c_run_g'), getInt('c_run_b'), getInt('p_bright')], "完整个性化灯光");
+    }
+    function sendLearnParams() {
+        const a5 = Math.round(getFloat('learn_a5')*100), d = Math.round(getFloat('learn_d')*100), ra = Math.round(getFloat('learn_ravg')*100);
+        sendCmd(0x17, [a5>>8, a5&0xFF, d>>8, d&0xFF, ra>>8, ra&0xFF], `学习参数: A5=${(a5/100).toFixed(2)} d=${(d/100).toFixed(2)} r=${(ra/100).toFixed(2)}`);
+    }
+    function sendRampCompParams() {
+        const ie = Math.round(getFloat('ramp_entry')*100), rs = Math.round(getFloat('ramp_step')*100);
+        const cd = getInt('comp_delay'), cr = getInt('comp_ratio');
+        sendCmd(0x18, [ie>>8, ie&0xFF, rs, cd, cr], `淡入/补强: I_entry=${(ie/100).toFixed(2)} step=${(rs/100).toFixed(2)} delay=${cd}s ratio=${cr}%`);
+    }
+    function sendSysCmd(cmd, payload) { sendCmd(cmd, payload, "系统管理"); }
+    function setSysName() { sendSysCmd(0xC1, Array.from(new TextEncoder().encode(document.getElementById('sys_name').value))); }
+    function setSysSN() { sendSysCmd(0xC2, Array.from(new TextEncoder().encode(document.getElementById('sys_sn').value))); }
+    function sendSingle(t) {
+        if(t==='GEAR') sendCmd(0x13, [getInt('stim_gear')-1], "Set gear");
+        else if(t==='TIME') sendCmd(0x19, [getInt('stim_mode'), getInt('stim_time')], "Set mode time");
+        else if(t==='VOLT') sendCmd(0x15, [getInt('stim_volt')], "Set voltage");
+        else if(t==='BRIGHT') sendCmd(0x22, [getInt('p_bright')], "Set brightness");
+        else if(t==='COLOR') sendCmd(0x21, [getInt('c_sys_r'), getInt('c_sys_g'), getInt('c_sys_b'), getInt('c_run_r'), getInt('c_run_g'), getInt('c_run_b')], "Set colors");
+    }
+        function sendCtrl(a) { sendCmd(0x30, [a], `控制: ${['Stop','Start','Gear+','Gear-','ModeSw'][a]}`); }
+    function sendCurrentModeSet() {
+        const m=getInt('stim_mode'), f=getInt('stim_freq'), w=getInt('stim_width');
+        sendCmd(m===0?0x11:0x12, [getInt('stim_time'), f>>8, f&0xFF, w>>8, w&0xFF], `设为模式${m}参数`);
+    }
+    function handleModeChange() { updateStimPreview(); updateModeBtnText(); sendCtrl(0x04); }
+    function updateModeBtnText() { document.getElementById('btn_mode_set').textContent = getInt('stim_mode')===0 ? "设为舒缓模式参数 (0x11)" : "设为强效模式参数 (0x12)"; }
+    function updateStimPreview() {
+        const f=getInt('stim_freq'), w=getInt('stim_width');
+        const pl=[getInt('stim_mode'), getInt('stim_gear')-1, getInt('stim_time'), f>>8, f&0xFF, w>>8, w&0xFF, getInt('stim_volt')];
+        document.getElementById('prev_stim').value = "CMD 0x10: " + Array.from(buildPacket(0x10, pl)).map(b=>toHex(b)).join(' ');
+    }
+    function syncColor(type, src) {
+        const pk=document.getElementById('pk_'+type);
+        if(src==='pk') { const hex=pk.value; safeSetVal('c_'+type+'_r',parseInt(hex.substr(1,2),16)); safeSetVal('c_'+type+'_g',parseInt(hex.substr(3,2),16)); safeSetVal('c_'+type+'_b',parseInt(hex.substr(5,2),16)); }
+        else { pk.value="#"+toHex(getInt('c_'+type+'_r'))+toHex(getInt('c_'+type+'_g'))+toHex(getInt('c_'+type+'_b')); }
+    }
+
+    // ================= Session Operations =================
+    function parseSessionBuffer(buf, expectedCount) {
+        const sessions = [];
+        let ptr = 0;
+        for (let n = 0; n < expectedCount && ptr < buf.length; n++) {
+            const tLen = buf[ptr];
+            if (tLen < 15 || tLen > 39 || ptr + tLen > buf.length) break;
+            const mode = buf[ptr+1] & 0x03;
+            const stop = (buf[ptr+1] >> 2) & 0x03;
+            const startGear = (buf[ptr+1] >> 4) & 0x0F;
+            const sa5 = (buf[ptr+2]<<8) | buf[ptr+3];
+            const sd  = (buf[ptr+4]<<8) | buf[ptr+5];
+            const sra = (buf[ptr+6]<<8) | buf[ptr+7];
+            const timeMin = buf[ptr+8];
+            const elapsedSec = (buf[ptr+9]<<8) | buf[ptr+10];
+            const evtCnt = buf[ptr+11];
+            const bp0 = buf[ptr+12], bp1 = buf[ptr+13], bp2 = buf[ptr+14];
+            const breathEn = bp0 & 0x01;
+            const breathLed = (bp0 >> 1) & 0x01;
+            const breathInh = ((bp0 >> 2) & 0x1F) + 1;
+            const breathHh = ((bp0 >> 7) & 0x01) | ((bp1 & 0x0F) << 1);
+            const breathExh = (((bp1 >> 4) & 0x0F) | ((bp2 & 0x01) << 4)) + 1;
+            const breathHl = (bp2 >> 1) & 0x1F;
+            const breathStr = breathEn ? `OUT ON / LED ${breathLed ? 'BREATH' : 'STEADY'} / ${breathInh}-${breathHh}-${breathExh}-${breathHl}s` : 'OUT OFF';
+            const events = [];
+            const eventTypeStr = ['GEAR+', 'GEAR-', 'STOP', 'POWEROFF'];
+            for (let i=0; i<evtCnt && (15+i*2+1) < tLen; i++) {
+                const secLo = buf[ptr+15+i*2];
+                const typeHi = buf[ptr+15+i*2+1];
+                const sec = secLo | ((typeHi & 0x07) << 8);
+                const typ = (typeHi >> 6) & 0x03;
+                events.push({sec, type: eventTypeStr[typ] || '?'});
+            }
+            sessions.push({
+                len: tLen,
+                modeStr: mode===0 ? 'SOOTHE' : 'RELIEF',
+                stopStr: ['TIMEUP', 'USER_STOP', 'POWEROFF', '?'][stop],
+                startGear: startGear,
+                a5: (sa5/100).toFixed(2),
+                d: (sd/100).toFixed(2),
+                r: (sra/100).toFixed(2),
+                timeMin: timeMin,
+                elapsedSec: elapsedSec,
+                evtCnt,
+                events,
+                breathStr
+            });
+            ptr += tLen;
+        }
+        return sessions;
+    }
+    async function readAllSessions() {
+        sessionRingMeta = null;
+        sessionDataBuf = [];
+        sessionReadDone = false;
+        // Step 1: query count
+        await sendCmd(0xD0, [], '查询Session数');
+        await new Promise(r => setTimeout(r, 300));
+        if (lastSessionCount === 0) { log('SYS', 'Session为空，无数据可读', 'echo'); return; }
+        // Step 2: read ring meta (5 bytes at offset 0)
+        await sendCmd(0xD1, [0, 0, 5], '读取Ring Meta (offset=0, len=5)');
+        await new Promise(r => setTimeout(r, 300));
+        if (!sessionRingMeta || sessionRingMeta.write_offset === 0) {
+            log('SYS', 'Ring Meta为空或读取失败', 'echo', 'err');
+            return;
+        }
+        // Step 3: read data in 48-byte chunks, only up to write_offset
+        const dataLen = sessionRingMeta.write_offset;
+        const chunkSize = 48;
+        for (let off = 0; off < dataLen; off += chunkSize) {
+            const len = Math.min(chunkSize, dataLen - off);
+            const absOff = 5 + off;  // offset in EEPROM ring area (after meta)
+            await sendCmd(0xD1, [absOff>>8, absOff&0xFF, len], `读取Session (offset=${absOff}, len=${len})`);
+            await new Promise(r => setTimeout(r, 120));
+        }
+    }
+
+    async function clearSessions() {
+        if (lastSessionCount === 0) { log('SYS', 'Session已为空', 'echo'); return; }
+        if (!confirm(`确认清空 ${lastSessionCount} 条Session记录？`)) return;
+        await sendCmd(0xD2, [lastSessionCount], `清空Session (count=${lastSessionCount})`);
+        setTimeout(() => sendCmd(0xD0, [], '确认清空'), 300);
+    }
+
+    // ================= Session Report Panel =================
+    function renderSessionReport(sessions) {
+        const panel = document.getElementById('sessionReport');
+        const content = document.getElementById('srContent');
+        panel.classList.add('open');
+
+        let html = '';
+        if (sessions.length === 0) {
+            html = '<div style="color:#6e7681; text-align:center; margin-top:40px">无有效Session数据</div>';
+            content.innerHTML = html;
+            return;
+        }
+
+        // Track A5/d/r evolution
+        let prevA5 = null, prevD = null, prevR = null;
+        const initA5 = sessions[0].a5, initD = sessions[0].d, initR = sessions[0].r;
+
+        html += `<div class="sr-summary"><div class="sr-header">📐 学习轨迹总览</div>`;
+        html += `<div class="sr-params">起始: A5=<b>${initA5}</b> d=<b>${initD}</b> r=<b>${initR}</b></div>`;
+        const lastS = sessions[sessions.length - 1];
+        html += `<div class="sr-params">当前: A5=<b class="changed">${lastS.a5}</b> d=<b class="changed">${lastS.d}</b> r=<b class="changed">${lastS.r}</b></div>`;
+
+        const a5f = parseFloat(lastS.a5), a5i = parseFloat(initA5);
+        if (a5f !== a5i) {
+            const dir = a5f > a5i ? '↑' : '↓';
+            const delta = Math.abs(a5f - a5i).toFixed(2);
+            html += `<div class="sr-params" style="margin-top:4px">A5 ${dir} ${delta}mA (${sessions.length}次疗程)</div>`;
+        } else {
+            html += `<div class="sr-params" style="margin-top:4px">A5 未变化 (${sessions.length}次疗程)</div>`;
+        }
+        html += `</div>`;
+
+        sessions.forEach((s, idx) => {
+            const a5Changed = prevA5 !== null && s.a5 !== prevA5;
+            const dChanged = prevD !== null && s.d !== prevD;
+            const hasLearn = a5Changed || dChanged;
+
+            if (hasLearn) {
+                html += `<div class="sr-arrow">▼ 学习触发: A5 ${prevA5}→${s.a5}, d ${prevD}→${s.d}</div>`;
+            }
+
+            html += `<div class="sr-session${hasLearn ? ' active' : ''}">`;
+            html += `<div class="sr-header">#${idx+1} ${s.modeStr} · ${s.stopStr} · ${s.elapsedSec}s/${s.timeMin}min</div>`;
+            html += `<div class="sr-params">起始${s.startGear+1}档 A5=<span${a5Changed?' class="changed"':''}>${s.a5}</span> `;
+            html += `d=<span${dChanged?' class="changed"':''}>${s.d}</span> r=${s.r}</div>`;
+            html += `<div class="sr-params">Breath: ${s.breathStr}</div>`;
+
+            if (s.evtCnt > 0) {
+                html += `<div class="sr-events">`;
+                const evtSummary = {};
+                s.events.forEach(ev => { evtSummary[ev.type] = (evtSummary[ev.type]||0) + 1; });
+                const parts = Object.entries(evtSummary).map(([k,v]) => `${k}×${v}`);
+                html += parts.join(' ');
+                html += `</div>`;
+            }
+            html += `</div>`;
+
+            prevA5 = s.a5; prevD = s.d; prevR = s.r;
+        });
+
+        content.innerHTML = html;
+        content.scrollTop = content.scrollHeight;
+    }
+
+    function closeSessionReport() {
+        document.getElementById('sessionReport').classList.remove('open');
+    }
+
+    // ================= UI Utilities =================
+    function clearLog() { document.getElementById('logWindow').innerHTML=''; }
+    function log(type, hex, cls, desc, style) {
+        const div = document.createElement('div'); div.className = 'log-entry';
+        const ts = new Date().toLocaleTimeString('zh-CN',{hour12:false}) + '.' + new Date().getMilliseconds().toString().padStart(3,'0');
+        div.innerHTML = `<div class="log-line-1"><span class="ts">[${ts}]</span><span class="dir ${cls}">${type}</span><span class="hex-dump">${hex}</span></div><span class="desc ${style||''}">${desc||''}</span>`;
+        const win = document.getElementById('logWindow'); win.appendChild(div);
+        if(document.getElementById('autoScroll').checked) {
+            requestAnimationFrame(() => { win.scrollTop = win.scrollHeight; });
+        }
+    }
+    function sendManual() {
+        const s=document.getElementById('manualHex').value.replace(/\s+/g,'');
+        if(s && writeChar) { const a=[]; for(let i=0;i<s.length;i+=2) a.push(parseInt(s.substr(i,2),16));
+        writeChar.writeValueWithoutResponse(new Uint8Array(a)).then(()=>log('TX',s,'tx','手动发送')); }
+    }
+
+    window.onload = () => {
+        document.querySelectorAll('button:not(#btnConnect)').forEach(b => b.disabled = true);
+        updateStimPreview(); updateModeBtnText();
+    };
+</script>
+</body>
+</html>

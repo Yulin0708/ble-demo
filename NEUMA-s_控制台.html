@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NEUMA-s · 设备控制台</title>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Outfit:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg: #0a0e17; --surface: #111827; --surface2: #1a2234;
+            --border: #1e2d4a; --text: #c9d1d9; --text2: #8b949e; --text3: #484f58;
+            --accent: #22d3ee; --accent2: #06b6d4; --accent-dim: rgba(34,211,238,0.1);
+            --green: #10b981; --red: #ef4444; --amber: #f59e0b; --purple: #a78bfa;
+            --charge-green: #4ade80;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Outfit', sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
+        .mono { font-family: 'JetBrains Mono', monospace; }
+
+        /* Header */
+        header { background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 100%); border-bottom: 1px solid var(--border); padding: 16px 24px; display: flex; align-items: center; justify-content: space-between; }
+        .brand { display: flex; align-items: center; gap: 12px; }
+        .brand h1 { font-size: 1.3rem; font-weight: 700; letter-spacing: 2px; background: linear-gradient(90deg, var(--accent), var(--purple)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        .brand .sub { font-size: 0.75rem; color: var(--text2); letter-spacing: 1px; }
+        .conn-area { display: flex; align-items: center; gap: 10px; }
+        .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--red); transition: all 0.3s; }
+        .dot.on { background: var(--green); box-shadow: 0 0 8px var(--green); }
+        #connLabel { font-size: 0.8rem; color: var(--text2); min-width: 80px; }
+        button { font-family: 'Outfit', sans-serif; background: var(--surface2); border: 1px solid var(--border); color: var(--text); padding: 6px 14px; border-radius: 6px; cursor: pointer; font-size: 0.8rem; transition: all 0.15s; }
+        button:hover { background: #243044; border-color: var(--accent); }
+        button:active { transform: scale(0.97); }
+        button.primary { background: linear-gradient(135deg, var(--accent2), #0891b2); color: #000; font-weight: 600; border: none; }
+        button.primary:hover { filter: brightness(1.1); }
+        button.danger { background: #7f1d1d; border-color: var(--red); }
+        button.danger:hover { background: #991b1b; }
+        button:disabled { opacity: 0.35; cursor: not-allowed; }
+
+        /* Main layout */
+        .main { display: flex; height: calc(100vh - 64px); }
+        .panel-left { width: 480px; min-width: 420px; overflow-y: auto; border-right: 1px solid var(--border); padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+        .panel-right { flex: 1; display: flex; flex-direction: column; }
+
+        /* Cards */
+        .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px; }
+        .card-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+        .card-head span { font-weight: 600; font-size: 0.85rem; color: var(--accent); }
+        .row { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; flex-wrap: wrap; }
+        label { font-size: 0.78rem; color: var(--text2); min-width: 40px; }
+        input[type="number"], input[type="text"], select {
+            font-family: 'JetBrains Mono', monospace; background: #0d1117; border: 1px solid var(--border); color: var(--text);
+            padding: 4px 8px; border-radius: 4px; font-size: 0.8rem; transition: border-color 0.2s;
+        }
+        input[type="number"] { width: 55px; }
+        input[type="text"] { width: 120px; }
+        input:focus, select:focus { border-color: var(--accent); outline: none; }
+        input[type="color"] { -webkit-appearance: none; border: none; width: 26px; height: 26px; padding: 0; cursor: pointer; border-radius: 4px; }
+        @keyframes sync-flash { 0% { box-shadow: 0 0 6px var(--green); border-color: var(--green); } 100% { box-shadow: none; border-color: var(--border); } }
+        .synced { animation: sync-flash 0.6s ease-out; }
+
+        /* Dashboard */
+        .dash { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 8px; }
+        .dash-item { background: var(--surface2); border-radius: 8px; padding: 10px; text-align: center; border: 1px solid transparent; transition: border-color 0.3s; }
+        .dash-item.active { border-color: var(--accent); }
+        .dash-label { font-size: 0.65rem; color: var(--text3); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 4px; }
+        .dash-val { font-family: 'JetBrains Mono', monospace; font-size: 1.05rem; font-weight: 600; }
+        .dash-val.run { color: var(--green); }
+        .dash-val.idle { color: var(--text2); }
+        .dash-val.charge { color: var(--charge-green); }
+        .dash-val.fault { color: var(--red); }
+        .dash-val.warn { color: var(--amber); }
+
+        /* Mode editor */
+        .mode-tabs { display: flex; gap: 4px; margin-bottom: 8px; flex-wrap: wrap; }
+        .mode-tab { padding: 4px 12px; border-radius: 16px; font-size: 0.75rem; cursor: pointer; border: 1px solid var(--border); transition: all 0.2s; }
+        .mode-tab.active { background: var(--accent-dim); border-color: var(--accent); color: var(--accent); }
+        .mode-tab .swatch { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
+        .mode-actions { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+
+        /* Log panel */
+        .log-toolbar { padding: 8px 16px; background: var(--surface); border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+        .log-toolbar label { min-width: auto; }
+        #logWindow { flex: 1; overflow-y: auto; padding: 8px 16px; font-family: 'JetBrains Mono', monospace; font-size: 0.75rem; line-height: 1.6; background: #080c14; }
+        .log-entry { margin-bottom: 2px; border-bottom: 1px solid #111827; padding-bottom: 2px; }
+        .ts { color: var(--text3); margin-right: 6px; }
+        .dir.rx { color: var(--accent); } .dir.tx { color: var(--amber); } .dir.echo { color: var(--purple); }
+        .hex-dump { color: var(--text3); font-size: 0.7rem; margin-left: 8px; word-break: break-all; }
+        .desc { display: block; color: var(--text); margin-left: 20px; white-space: pre-wrap; }
+        .desc.err { color: var(--red); }
+        .desc.sync { color: var(--green); }
+        .desc.sys { color: var(--purple); }
+
+        /* Manual hex */
+        .manual-bar { padding: 8px 16px; background: var(--surface); border-top: 1px solid var(--border); display: flex; gap: 8px; flex-shrink: 0; }
+        .manual-bar input { flex: 1; font-family: 'JetBrains Mono', monospace; }
+
+        /* State names */
+        .state-badge { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 0.7rem; font-weight: 600; letter-spacing: 0.5px; }
+        .state-0 { background: #1c1917; color: #78716c; } /* OFF */
+        .state-1 { background: #052e16; color: var(--charge-green); } /* CHARGE */
+        .state-2 { background: #172554; color: #60a5fa; } /* ARMED */
+        .state-3 { background: #1c1917; color: #a8a29e; } /* LOCKED */
+        .state-4 { background: #422006; color: var(--amber); } /* RUN_START */
+        .state-5 { background: #052e16; color: var(--green); } /* RUN */
+        .state-6 { background: #451a03; color: #fb923c; } /* PAUSE */
+        .state-7 { background: #450a0a; color: var(--red); } /* FAULT */
+
+        .panel-left::-webkit-scrollbar, #logWindow::-webkit-scrollbar { width: 5px; }
+        .panel-left::-webkit-scrollbar-thumb, #logWindow::-webkit-scrollbar-thumb { background: #2a3450; border-radius: 3px; }
+    </style>
+</head>
+<body>
+<header>
+    <div class="brand">
+        <div><h1>NEUMA · S</h1><div class="sub">设备控制台</div></div>
+    </div>
+    <div class="conn-area">
+        <div class="dot" id="connDot"></div>
+        <span id="connLabel">未连接</span>
+        <button class="primary" id="btnConnect" onclick="toggleConnect()">连接设备</button>
+    </div>
+</header>
+<div class="main">
+<div class="panel-left">
+    <!-- Dashboard -->
+    <div class="card">
+        <div class="dash">
+            <div class="dash-item"><div class="dash-label">状态</div><div class="dash-val idle" id="d_state">—</div></div>
+            <div class="dash-item"><div class="dash-label">模式</div><div class="dash-val" id="d_mode">—</div></div>
+            <div class="dash-item"><div class="dash-label">档位</div><div class="dash-val" id="d_gear">—</div></div>
+            <div class="dash-item"><div class="dash-label">剩余</div><div class="dash-val" id="d_remain">—</div></div>
+            <div class="dash-item"><div class="dash-label">频率</div><div class="dash-val" id="d_freq">—</div></div>
+            <div class="dash-item"><div class="dash-label">脉宽</div><div class="dash-val" id="d_width">—</div></div>
+            <div class="dash-item"><div class="dash-label">电压</div><div class="dash-val" id="d_volt">—</div></div>
+            <div class="dash-item"><div class="dash-label">电池</div><div class="dash-val" id="d_bat">—</div></div>
+        </div>
+        <div class="row" style="justify-content:center; gap:6px;">
+            <button onclick="sendCtrl(0x01)">▶ 启动</button>
+            <button onclick="sendCtrl(0x00)">⏹ 停止</button>
+            <button onclick="sendCtrl(0x02)">＋ 加档</button>
+            <button onclick="sendCtrl(0x03)">－ 减档</button>
+            <button onclick="sendCtrl(0x04)">⟳ 换模式</button>
+            <button onclick="sendCmd(0x01,[])">🔄 刷新</button>
+        </div>
+    </div>
+
+    <!-- Mode Editor -->
+    <div class="card">
+        <div class="card-head"><span>🎛 模式编辑器</span>
+            <div><button onclick="addMode()" style="font-size:0.7rem;padding:2px 8px;">+ 增加</button>
+            <button onclick="removeMode()" style="font-size:0.7rem;padding:2px 8px;" class="danger">- 删除</button></div>
+        </div>
+        <div class="mode-tabs" id="modeTabs"></div>
+        <div id="modeEditor">
+            <div class="row"><label>颜色</label><input type="color" id="m_color" onchange="syncModeColor('pk')">
+                <label>R</label><input type="number" id="m_r" min="0" max="255" onchange="syncModeColor('rgb')">
+                <label>G</label><input type="number" id="m_g" min="0" max="255" onchange="syncModeColor('rgb')">
+                <label>B</label><input type="number" id="m_b" min="0" max="255" onchange="syncModeColor('rgb')">
+            </div>
+            <div class="row"><label>频率Hz</label><input type="number" id="m_freq" min="2" max="300">
+                <label>脉宽us</label><input type="number" id="m_width" min="50" max="1000">
+                <label>时间min</label><input type="number" id="m_time" min="1" max="30">
+            </div>
+            <div class="row"><label>默认档</label><input type="number" id="m_dgear" min="1" max="20">
+                <label>记忆档</label><input type="number" id="m_sgear" min="1" max="20">
+                <label>亮度S</label><input type="number" id="m_sbright" min="0" max="255">
+                <label>亮度R</label><input type="number" id="m_rbright" min="0" max="255">
+            </div>
+            <div class="row"><label>呼吸</label><select id="m_breath"><option value="0">关</option><option value="1">开</option></select>
+                <label>吸</label><input type="number" id="m_inh" min="1" max="30" style="width:40px">
+                <label>持</label><input type="number" id="m_hh" min="0" max="30" style="width:40px">
+                <label>呼</label><input type="number" id="m_exh" min="1" max="30" style="width:40px">
+                <label>停</label><input type="number" id="m_hl" min="0" max="30" style="width:40px">
+            </div>
+            <div class="mode-actions">
+                <button class="primary" onclick="readMode()">📥 读取</button>
+                <button class="primary" onclick="writeMode()">📤 写入</button>
+                <button onclick="moveModeUp()">⬆ 上移</button>
+                <button onclick="moveModeDown()">⬇ 下移</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Quick Settings -->
+    <div class="card">
+        <div class="card-head"><span>⚙ 快捷设置</span></div>
+        <div class="row"><label>档位</label><input type="number" id="s_gear" min="1" max="20" value="1"> <button onclick="sendCmd(0x13,[getInt('s_gear')])">设置</button>
+            <label style="margin-left:12px">电压</label><select id="s_volt"><option value="0">11V</option><option value="1">15V</option><option value="2">26V</option><option value="3">30V</option><option value="4">45V</option><option value="5">48V</option><option value="6">52V</option><option value="7" selected>56V</option></select> <button onclick="sendCmd(0x15,[getInt('s_volt')])">设置</button>
+        </div>
+        <div class="row"><label>亮度</label><select id="s_bright"><option value="0">100%</option><option value="1">50%</option><option value="2">25%</option><option value="3">12.5%</option><option value="4">6.25%</option></select> <button onclick="sendCmd(0x22,[getInt('s_bright')])">设置</button></div>
+    </div>
+
+    <!-- State Control -->
+    <div class="card">
+        <div class="card-head"><span>🔌 状态控制</span></div>
+        <div class="row">
+            <button onclick="sendCmd(0xB4,[])">🔋 充电中</button>
+            <button onclick="sendCmd(0xB5,[])">🟢 充满</button>
+            <button onclick="sendCmd(0xB2,[])">⚠ 低电量</button>
+            <button onclick="sendCmd(0xB6,[])">退出FAULT</button>
+            <button onclick="sendCmd(0xB7,[])">退出充电</button>
+        </div>
+        <div class="row" style="margin-top:6px;">
+            <button class="danger" onclick="if(confirm('恢复出厂设置？'))sendCmd(0xD3,[])">⚠ 出厂重置</button>
+        </div>
+    </div>
+
+    <!-- Tunable Params -->
+    <div class="card">
+        <div class="card-head"><span>🔧 可调参数</span>
+            <div><button onclick="readTunable()">读取</button> <button class="primary" onclick="writeTunable()">写入</button></div>
+        </div>
+        <div class="row"><label>淡入速率</label><input type="number" id="t_fade" step="0.01" value="0.50" style="width:65px"><span class="mono" style="font-size:0.7rem;color:var(--text3)">mA/s</span>
+            <label>补强速率</label><input type="number" id="t_comp_rate" step="0.01" value="0.17" style="width:65px">
+        </div>
+        <div class="row"><label>补强上限</label><input type="number" id="t_comp_max" step="0.1" value="1.0" style="width:65px"><span class="mono" style="font-size:0.7rem;color:var(--text3)">mA</span>
+            <label>补强延迟</label><input type="number" id="t_comp_delay" value="60" style="width:50px"><span class="mono" style="font-size:0.7rem;color:var(--text3)">s</span>
+        </div>
+        <div class="row"><label>呼吸渐变</label><input type="number" id="t_bfade" value="200" style="width:60px"><span class="mono" style="font-size:0.7rem;color:var(--text3)">ms</span>
+            <label>IR确认</label><input type="number" id="t_ir" value="10" style="width:40px">
+            <label>暂停窗</label><input type="number" id="t_pause" value="10" style="width:40px"><span class="mono" style="font-size:0.7rem;color:var(--text3)">s</span>
+            <label>空闲</label><input type="number" id="t_idle" value="2" style="width:35px"><span class="mono" style="font-size:0.7rem;color:var(--text3)">min</span>
+        </div>
+    </div>
+</div>
+
+<!-- Right: Log -->
+<div class="panel-right">
+    <div class="log-toolbar">
+        <span style="font-weight:600;font-size:0.85rem;">📋 通信日志</span>
+        <label style="margin-left:auto;"><input type="checkbox" id="autoScroll" checked> 自动滚动</label>
+        <button onclick="document.getElementById('logWindow').innerHTML=''">清空</button>
+    </div>
+    <div id="logWindow"></div>
+    <div class="manual-bar">
+        <input type="text" id="manualHex" placeholder="手动发送 HEX (如 AA 55 01 01 02)" class="mono">
+        <button onclick="sendManual()">发送</button>
+    </div>
+</div>
+</div>
+
+<script>
+// ================= BLE =================
+const SVC = 0xAE30, W_CH = 0xAE01, N_CH = 0xAE02;
+let device, server, writeChar, notifyChar;
+let rxBuffer = [];
+const STATE_NAMES = ['OFF','CHARGE','ARMED','LOCKED','RUN_START','RUN','PAUSE','FAULT'];
+const VOLT_NAMES = ['11V','15V','26V','30V','45V','48V','52V','56V'];
+
+// Mode cache
+let modes = []; // [{id,r,g,b,sb,rb,freq,width,dg,sg,time,ben,inh,hh,exh,hl}]
+let modeCount = 3;
+let curEditIdx = 0;
+
+async function toggleConnect() {
+    if (device && device.gatt.connected) { device.gatt.disconnect(); return; }
+    try {
+        device = await navigator.bluetooth.requestDevice({ filters:[{namePrefix:'PNEUMA'}], optionalServices:[SVC] });
+        device.addEventListener('gattserverdisconnected', onDisconnect);
+        server = await device.gatt.connect();
+        const svc = await server.getPrimaryService(SVC);
+        writeChar = await svc.getCharacteristic(W_CH);
+        notifyChar = await svc.getCharacteristic(N_CH);
+        await notifyChar.startNotifications();
+        notifyChar.addEventListener('characteristicvaluechanged', onDataRx);
+        onConnect();
+    } catch(e) { log('SYS','','echo','连接失败: '+e.message,'err'); }
+}
+function onConnect() {
+    document.getElementById('connDot').classList.add('on');
+    document.getElementById('connLabel').textContent = device.name || '已连接';
+    document.getElementById('btnConnect').textContent = '断开';
+    document.querySelectorAll('button:not(#btnConnect)').forEach(b=>b.disabled=false);
+    setTimeout(()=>sendCmd(0x01,[]),300);
+    // Read all modes
+    setTimeout(()=>{ for(let i=0;i<modeCount;i++) sendCmd(0x12,[i]); }, 600);
+    setTimeout(()=>sendCmd(0x18,[]),900);
+}
+function onDisconnect() {
+    document.getElementById('connDot').classList.remove('on');
+    document.getElementById('connLabel').textContent = '未连接';
+    document.getElementById('btnConnect').textContent = '连接设备';
+}
+
+// ================= Protocol =================
+function buildPacket(cmd, payload) {
+    const len = payload.length + 1;
+    const pkt = [0xAA, 0x55, len, cmd, ...payload];
+    let sum = 0; for (let i=2; i<pkt.length; i++) sum += pkt[i];
+    pkt.push(sum & 0xFF);
+    return new Uint8Array(pkt);
+}
+async function sendCmd(cmd, payload, desc) {
+    if (!writeChar) return;
+    const pkt = buildPacket(cmd, payload);
+    const hex = Array.from(pkt).map(b=>b.toString(16).padStart(2,'0').toUpperCase()).join(' ');
+    await writeChar.writeValueWithoutResponse(pkt);
+    log('TX', hex, 'tx', desc || `CMD 0x${cmd.toString(16).toUpperCase()}`);
+}
+function sendCtrl(a) { sendCmd(0x30, [a], ['停止','启动','加档','减档','换模式'][a]); }
+
+function onDataRx(e) {
+    const v = new Uint8Array(e.target.value.buffer);
+    for (let i=0;i<v.length;i++) rxBuffer.push(v[i]);
+    // Find frames
+    while(rxBuffer.length >= 4) {
+        let hi = -1;
+        for(let i=0;i<rxBuffer.length-1;i++) { if(rxBuffer[i]===0xAA && rxBuffer[i+1]===0x55) { hi=i; break; } }
+        if (hi < 0) { rxBuffer=[]; return; }
+        if (hi > 0) rxBuffer.splice(0, hi);
+        if (rxBuffer.length < 4) return;
+        const plen = rxBuffer[2];
+        const total = 3 + plen + 1;
+        if (rxBuffer.length < total) return;
+        const pkt = rxBuffer.splice(0, total);
+        const hex = pkt.map(b=>b.toString(16).padStart(2,'0').toUpperCase()).join(' ');
+        parseAndLog(pkt, hex);
+    }
+}
+
+// ================= Helpers =================
+function toHex(n) { return n.toString(16).padStart(2,'0').toUpperCase(); }
+function safeSetVal(id, val) { const el=document.getElementById(id); if(el){el.value=val; el.classList.remove('synced'); void el.offsetWidth; el.classList.add('synced');} }
+function getInt(id) { return parseInt(document.getElementById(id).value)||0; }
+function getFloat(id) { return parseFloat(document.getElementById(id).value)||0; }
+function fmtTime(sec) { if(!sec||sec>=0xFFFF) return '--:--'; return `${Math.floor(sec/60).toString().padStart(2,'0')}:${(sec%60).toString().padStart(2,'0')}`; }
+
+// ================= Parse =================
+function parseAndLog(pkt, hexStr) {
+    const cmd = pkt[3], pl = pkt.slice(4, pkt.length-1);
+    let desc='', style='';
+    try { switch(cmd) {
+        case 0xF0: {
+            desc = pl[1]===0 ? `✓ ACK: 0x${toHex(pl[0])}` : `✗ NAK: 0x${toHex(pl[0])} err=${pl[1]}`;
+            style = pl[1]===0 ? '' : 'err'; break;
+        }
+        case 0x80: case 0x81: {
+            style='sync';
+            const mi=pl[0], gear=pl[1];
+            const freq=pl[2]|(pl[3]<<8), width=pl[4]|(pl[5]<<8);
+            const tmin=pl[6];
+            const rsec=pl[7]|(pl[8]<<8);
+            const ben=pl[9], binh=pl[10], bhh=pl[11], bexh=pl[12], bhl=pl[13];
+            const st=pl[14], mc=pl[15], bright=pl[16], bv=pl[17];
+            modeCount = mc;
+            desc = `${STATE_NAMES[st]||'?'} M${mi+1} ${gear}档 ${freq}Hz/${width}us ${tmin}min`;
+            desc += ` 余${fmtTime(rsec)} 电压${VOLT_NAMES[bv]||'?'}`;
+            desc += `\n呼吸:${ben?'开':'关'} ${binh}/${bhh}/${bexh}/${bhl}s`;
+
+            // Update dashboard
+            const d=id=>document.getElementById(id);
+            const stEl=d('d_state'); stEl.innerHTML=`<span class="state-badge state-${st}">${STATE_NAMES[st]||'?'}</span>`;
+            d('d_mode').textContent = `M${mi+1}`;
+            d('d_gear').textContent = gear;
+            d('d_gear').className = 'dash-val' + (st===5?' run':'');
+            d('d_remain').textContent = fmtTime(rsec);
+            d('d_remain').className = 'dash-val' + (rsec<0xFFFF&&rsec>0?' warn':'');
+            d('d_freq').textContent = freq+'Hz';
+            d('d_width').textContent = width+'us';
+            d('d_volt').textContent = VOLT_NAMES[bv]||'?';
+            safeSetVal('s_gear', gear);
+            safeSetVal('s_volt', bv);
+            safeSetVal('s_bright', bright);
+            renderModeTabs();
+            break;
+        }
+        case 0x12: {
+            // GET_MODE_PARAMS reply: [idx, E_ModeData(20B)]
+            const idx=pl[0];
+            const m = { id:pl[1], r:pl[2], g:pl[3], b:pl[4], sb:pl[5], rb:pl[6],
+                freq:pl[7]|(pl[8]<<8), width:pl[9]|(pl[10]<<8),
+                dg:pl[11], sg:pl[12], time:pl[13],
+                ben:pl[14], inh:pl[15], hh:pl[16], exh:pl[17], hl:pl[18] };
+            modes[idx] = m;
+            desc = `模式${idx+1}: ${m.freq}Hz/${m.width}us/${m.time}min RGB(${m.r},${m.g},${m.b})`;
+            style = 'sync';
+            renderModeTabs();
+            if (idx === curEditIdx) fillModeEditor(m);
+            break;
+        }
+        case 0x18: {
+            // GET_TUNABLE reply
+            if (pl.length >= 12) {
+                const fr=pl[0]|(pl[1]<<8), cr=pl[2]|(pl[3]<<8);
+                const cm=pl[4], cd=pl[5], bf=pl[6]|(pl[7]<<8);
+                const ir=pl[8], pw=pl[9], it=pl[10];
+                safeSetVal('t_fade', (fr/100).toFixed(2));
+                safeSetVal('t_comp_rate', (cr/100).toFixed(2));
+                safeSetVal('t_comp_max', (cm/10).toFixed(1));
+                safeSetVal('t_comp_delay', cd);
+                safeSetVal('t_bfade', bf);
+                safeSetVal('t_ir', ir);
+                safeSetVal('t_pause', pw);
+                safeSetVal('t_idle', it);
+                desc = `可调参数: 淡入${(fr/100).toFixed(2)} 补强${(cr/100).toFixed(2)}/${(cm/10).toFixed(1)}mA 延迟${cd}s`;
+                style = 'sync';
+            }
+            break;
+        }
+        case 0xA1: {
+            const st=pl[0], pct=pl[1], mv=(pl[2]<<8)|pl[3];
+            const stNames=['放电','充电','充满','低电'];
+            desc = `电池: ${pct}% ${mv}mV ${stNames[st]||'?'}`;
+            document.getElementById('d_bat').textContent = `${pct}%`;
+            document.getElementById('d_bat').className = 'dash-val' + (pct<15?' fault':pct<30?' warn':'');
+            break;
+        }
+        default: desc = `CMD 0x${toHex(cmd)} (${pl.length}B)`;
+    }} catch(e) { desc='解析异常: '+e.message; style='err'; }
+    log('RX', hexStr, 'rx', desc, style);
+}
+
+// ================= Mode Editor =================
+function renderModeTabs() {
+    const cont = document.getElementById('modeTabs');
+    let html = '';
+    for (let i=0; i<modeCount; i++) {
+        const m = modes[i];
+        const color = m ? `rgb(${m.r},${m.g},${m.b})` : '#555';
+        html += `<div class="mode-tab${i===curEditIdx?' active':''}" onclick="selectMode(${i})">`;
+        html += `<span class="swatch" style="background:${color}"></span>M${i+1}</div>`;
+    }
+    cont.innerHTML = html;
+}
+function selectMode(idx) {
+    curEditIdx = idx;
+    renderModeTabs();
+    if (modes[idx]) fillModeEditor(modes[idx]);
+    else sendCmd(0x12, [idx]); // Read from device
+}
+function fillModeEditor(m) {
+    safeSetVal('m_r',m.r); safeSetVal('m_g',m.g); safeSetVal('m_b',m.b);
+    document.getElementById('m_color').value = '#'+toHex(m.r)+toHex(m.g)+toHex(m.b);
+    safeSetVal('m_freq',m.freq); safeSetVal('m_width',m.width); safeSetVal('m_time',m.time);
+    safeSetVal('m_dgear',m.dg); safeSetVal('m_sgear',m.sg);
+    safeSetVal('m_sbright',m.sb); safeSetVal('m_rbright',m.rb);
+    safeSetVal('m_breath',m.ben); safeSetVal('m_inh',m.inh); safeSetVal('m_hh',m.hh);
+    safeSetVal('m_exh',m.exh); safeSetVal('m_hl',m.hl);
+}
+function syncModeColor(src) {
+    if (src==='pk') {
+        const hex=document.getElementById('m_color').value;
+        safeSetVal('m_r',parseInt(hex.substr(1,2),16));
+        safeSetVal('m_g',parseInt(hex.substr(3,2),16));
+        safeSetVal('m_b',parseInt(hex.substr(5,2),16));
+    } else {
+        document.getElementById('m_color').value='#'+toHex(getInt('m_r'))+toHex(getInt('m_g'))+toHex(getInt('m_b'));
+    }
+}
+function readMode() { sendCmd(0x12, [curEditIdx]); }
+function writeMode() {
+    const f=getInt('m_freq'), w=getInt('m_width');
+    const data = [curEditIdx,
+        curEditIdx+1, getInt('m_r'), getInt('m_g'), getInt('m_b'),
+        getInt('m_sbright'), getInt('m_rbright'),
+        f&0xFF, (f>>8)&0xFF, w&0xFF, (w>>8)&0xFF,
+        getInt('m_dgear'), getInt('m_sgear'), getInt('m_time'),
+        getInt('m_breath'), getInt('m_inh'), getInt('m_hh'), getInt('m_exh'), getInt('m_hl'),
+        0, 0 // reserved
+    ];
+    sendCmd(0x11, data, `写入模式${curEditIdx+1}`);
+    // Update local cache
+    modes[curEditIdx] = {id:curEditIdx+1, r:getInt('m_r'), g:getInt('m_g'), b:getInt('m_b'),
+        sb:getInt('m_sbright'), rb:getInt('m_rbright'), freq:f, width:w,
+        dg:getInt('m_dgear'), sg:getInt('m_sgear'), time:getInt('m_time'),
+        ben:getInt('m_breath'), inh:getInt('m_inh'), hh:getInt('m_hh'), exh:getInt('m_exh'), hl:getInt('m_hl')};
+    renderModeTabs();
+}
+async function addMode() {
+    if (modeCount >= 8) { alert('最多8个模式'); return; }
+    modeCount++;
+    await sendCmd(0x19, [modeCount], `设置模式数=${modeCount}`);
+    // Write default params for new mode
+    const newIdx = modeCount - 1;
+    const def = [newIdx, newIdx+1, 200,200,200, 200,200, 100,0, 250,0, 1,1, 10, 0, 4,0,4,0, 0,0];
+    setTimeout(()=>sendCmd(0x11, def, `初始化模式${modeCount}`), 200);
+    setTimeout(()=>{ selectMode(newIdx); renderModeTabs(); }, 400);
+}
+async function removeMode() {
+    if (modeCount <= 1) { alert('至少保留1个模式'); return; }
+    if (!confirm(`删除模式${modeCount}？`)) return;
+    modeCount--;
+    modes.splice(modeCount, 1);
+    await sendCmd(0x19, [modeCount], `设置模式数=${modeCount}`);
+    if (curEditIdx >= modeCount) curEditIdx = modeCount - 1;
+    renderModeTabs();
+}
+async function moveModeUp() {
+    if (curEditIdx <= 0) return;
+    await swapModes(curEditIdx, curEditIdx - 1);
+    curEditIdx--;
+    renderModeTabs();
+}
+async function moveModeDown() {
+    if (curEditIdx >= modeCount - 1) return;
+    await swapModes(curEditIdx, curEditIdx + 1);
+    curEditIdx++;
+    renderModeTabs();
+}
+async function swapModes(a, b) {
+    // Read both if not cached
+    if (!modes[a]) { await sendCmd(0x12,[a]); await new Promise(r=>setTimeout(r,200)); }
+    if (!modes[b]) { await sendCmd(0x12,[b]); await new Promise(r=>setTimeout(r,200)); }
+    const tmp = modes[a]; modes[a] = modes[b]; modes[b] = tmp;
+    // Write both back
+    await writeModeAt(a); await new Promise(r=>setTimeout(r,100));
+    await writeModeAt(b);
+    fillModeEditor(modes[curEditIdx===a?b:a]);
+}
+async function writeModeAt(idx) {
+    const m = modes[idx]; if(!m) return;
+    const f=m.freq, w=m.width;
+    const data=[idx, m.id, m.r, m.g, m.b, m.sb, m.rb,
+        f&0xFF,(f>>8)&0xFF, w&0xFF,(w>>8)&0xFF,
+        m.dg, m.sg, m.time, m.ben, m.inh, m.hh, m.exh, m.hl, 0, 0];
+    await sendCmd(0x11, data, `写入模式${idx+1}(swap)`);
+}
+
+// ================= Tunable =================
+function readTunable() { sendCmd(0x18, []); }
+function writeTunable() {
+    const fr=Math.round(getFloat('t_fade')*100), cr=Math.round(getFloat('t_comp_rate')*100);
+    const cm=Math.round(getFloat('t_comp_max')*10), cd=getInt('t_comp_delay');
+    const bf=getInt('t_bfade'), ir=getInt('t_ir'), pw=getInt('t_pause'), it=getInt('t_idle');
+    sendCmd(0x17, [fr&0xFF,(fr>>8)&0xFF, cr&0xFF,(cr>>8)&0xFF, cm, cd, bf&0xFF,(bf>>8)&0xFF, ir, pw, it, 0], '写入可调参数');
+}
+
+// ================= Manual =================
+function sendManual() {
+    const s=document.getElementById('manualHex').value.replace(/\s+/g,'');
+    if(s&&writeChar){ const a=[]; for(let i=0;i<s.length;i+=2) a.push(parseInt(s.substr(i,2),16));
+    writeChar.writeValueWithoutResponse(new Uint8Array(a)).then(()=>log('TX',s.toUpperCase(),'tx','手动发送')); }
+}
+
+// ================= Log =================
+function log(type, hex, cls, desc, style) {
+    const div=document.createElement('div'); div.className='log-entry';
+    const ts=new Date().toLocaleTimeString('zh-CN',{hour12:false})+'.'+new Date().getMilliseconds().toString().padStart(3,'0');
+    div.innerHTML=`<span class="ts">[${ts}]</span><span class="dir ${cls}">${type}</span><span class="hex-dump">${hex}</span><span class="desc ${style||''}">${desc||''}</span>`;
+    const win=document.getElementById('logWindow'); win.appendChild(div);
+    if(document.getElementById('autoScroll').checked) requestAnimationFrame(()=>{win.scrollTop=win.scrollHeight;});
+}
+
+// Init
+window.onload = () => {
+    document.querySelectorAll('button:not(#btnConnect)').forEach(b=>b.disabled=true);
+    renderModeTabs();
+};
+</script>
+</body>
+</html>
